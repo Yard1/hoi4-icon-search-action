@@ -364,6 +364,7 @@
     // Global variables for precomputed data, worker instance, and default state cache
     let iconsData = [];
     let iconsElements = [];
+    let sectionHeaders = {};
     let worker = null;
     let debounceTimeout;
     // Cache the default state for when the search box is empty.
@@ -377,6 +378,7 @@
       const icons = document.getElementsByClassName("icon");
       iconsData = [];
       iconsElements = Array.from(icons);
+      sectionHeaders = {};
       for (let i = 0; i < iconsElements.length; i++) {
         const icon = iconsElements[i];
         icon.dataset.iconIndex = i; // Save index as a data attribute
@@ -385,7 +387,18 @@
         const searchText = [searchName, searchPath].filter(Boolean).join(" ");
         const searchTextUC = searchText.toUpperCase();
         icon.setAttribute("data-search-text-uc", searchTextUC);
-        
+
+        // Track each icon's section so headers can show "visible / total" while filtering
+        const section = icon.closest(".docs-section");
+        const sectionId = section ? section.id : null;
+        if (sectionId) {
+          if (!sectionHeaders[sectionId]) {
+            const header = section.querySelector(".docs-header");
+            sectionHeaders[sectionId] = { el: header, name: header.textContent.replace(/\s*\(\d+\)\s*$/, ""), total: 0 };
+          }
+          sectionHeaders[sectionId].total++;
+        }
+
         // Precompute DLC-related class info:
         // - "dlc-*" classes indicate the icon is shown when that DLC is enabled.
         // - "hidedlc-*" classes indicate the icon is hidden when that DLC is enabled.
@@ -399,7 +412,7 @@
             dlcHide.push(cls.substring(8));
           }
         });
-        iconsData.push({ index: i, searchText: searchTextUC, show: dlcShow, hide: dlcHide });
+        iconsData.push({ index: i, searchText: searchTextUC, show: dlcShow, hide: dlcHide, section: sectionId });
       }
     }
 
@@ -424,7 +437,25 @@
         iconsElements.forEach((icon, i) => {
           icon.style.display = visibleSet.has(i) ? "" : "none";
         });
+        updateSectionCounts(visibleSet);
       });
+    }
+
+    function updateSectionCounts(visibleSet) {
+      const visibleCounts = {};
+      visibleSet.forEach(i => {
+        const sectionId = iconsData[i].section;
+        if (sectionId) {
+          visibleCounts[sectionId] = (visibleCounts[sectionId] || 0) + 1;
+        }
+      });
+      for (const sectionId in sectionHeaders) {
+        const s = sectionHeaders[sectionId];
+        const visible = visibleCounts[sectionId] || 0;
+        s.el.textContent = visible === s.total
+          ? s.name + " (" + s.total + ")"
+          : s.name + " (" + visible + " / " + s.total + ")";
+      }
     }
 
     // ---------------------------
